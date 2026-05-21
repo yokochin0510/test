@@ -1,0 +1,315 @@
+diff -ru openpose-plus-ext/CMakeLists.txt openpose-plus-ext_changed/CMakeLists.txt
+--- openpose-plus-ext/CMakeLists.txt	2023-06-23 08:51:00.591833669 +0000
++++ openpose-plus-ext_changed/CMakeLists.txt	2023-06-23 08:58:14.092827524 +0000
+@@ -21,5 +21,5 @@
+ ENDIF()
+ # INCLUDE(cmake/examples.cmake)
+ 
+-ENABLE_TESTING()
+-ADD_SUBDIRECTORY(test)
++# ENABLE_TESTING()
++# ADD_SUBDIRECTORY(test)
+diff -ru openpose-plus-ext/Makefile openpose-plus-ext_changed/Makefile
+--- openpose-plus-ext/Makefile	2023-06-23 08:51:00.591833669 +0000
++++ openpose-plus-ext_changed/Makefile	2023-06-23 08:58:14.092827524 +0000
+@@ -13,7 +13,7 @@
+ 
+ install: default
+ 	cd cmake-build/Linux && make install
+-	cd 3rdparty/src/stdtensor-repo && cmake -DCMAKE_INSTALL_PREFIX=/usr/local && make install
++	# cd 3rdparty/src/stdtensor-repo && cmake -DCMAKE_INSTALL_PREFIX=/usr/local && make install
+ 
+ CPU_TAG = openpose-plus:builder
+ docker-build:
+diff -ru openpose-plus-ext/Makefile.config openpose-plus-ext_changed/Makefile.config
+--- openpose-plus-ext/Makefile.config	2023-06-23 08:51:00.591833669 +0000
++++ openpose-plus-ext_changed/Makefile.config	2023-06-23 08:58:14.088827221 +0000
+@@ -11,3 +11,4 @@
+ CMAKE_FLAGS = \
+     -DCMAKE_EXPORT_COMPILE_COMMANDS=1 \
+     -DCMAKE_BUILD_TYPE=Release \
++    -DBUILD_SHARED_LIBS=ON
+diff -ru openpose-plus-ext/cmake/openpose-plus.cmake openpose-plus-ext_changed/cmake/openpose-plus.cmake
+--- openpose-plus-ext/cmake/openpose-plus.cmake	2023-06-23 08:51:00.591833669 +0000
++++ openpose-plus-ext_changed/cmake/openpose-plus.cmake	2023-06-23 08:58:14.088827221 +0000
+@@ -12,12 +12,10 @@
+ 
+ LINK_DIRECTORIES(${CUDA_RT}/lib)
+ 
+-ADD_LIBRARY(openpose-plus src/cudnn.cpp src/paf.cpp src/uff-runner.cpp src/calibrator.cpp src/pre-processor.cpp src/column_filter.cu src/row_filter.cu src/resize.cu src/select_peaks.cu src/connect.cu src/layout.cu)
++ADD_LIBRARY(openpose-plus src/cudnn.cpp src/paf.cpp src/column_filter.cu src/row_filter.cu src/resize.cu src/select_peaks.cu src/connect.cu src/layout.cu)
+ TARGET_LINK_LIBRARIES(openpose-plus
+                       cudnn
+                       cudart
+-                      nvinfer
+-                      nvparsers
+                       opencv_core
+                       opencv_imgproc)
+ TARGET_INCLUDE_DIRECTORIES(openpose-plus
+diff -ru openpose-plus-ext/include/openpose-plus.hpp openpose-plus-ext_changed/include/openpose-plus.hpp
+--- openpose-plus-ext/include/openpose-plus.hpp	2023-06-23 08:51:00.591833669 +0000
++++ openpose-plus-ext_changed/include/openpose-plus.hpp	2023-06-23 08:58:14.092827524 +0000
+@@ -1,6 +1,6 @@
+ // The public C++ API of openpose-plus
+ #pragma once
+-#include <NvInfer.h>
++// #include <NvInfer.h>
+ #include <opencv2/opencv.hpp>
+ #include <openpose-plus/human.h>
+ 
+@@ -8,96 +8,96 @@
+     A class representing calibrator object required to run inference with
+    INT8 precision.
+ */
+-class int8_calibrator : public nvinfer1::IInt8EntropyCalibrator2
+-{
+-  public:
+-    //! Called by the inference engine builder to get calibration data batch
+-    //! size
+-    virtual int getBatchSize() const override = 0;
+-    //! Called by the inference engine builder to get calibration data
+-    virtual bool getBatch(
+-        void *bindings[] /*! registry of data buffers for inference engine */,
+-        const char *names[] /*! names of bindings */,
+-        int nbBindings /*! number of bindings */) override = 0;
+-    //! Called by the inference engine builder to get calibration table from
+-    //! file
+-    virtual const void *readCalibrationCache(
+-        size_t &length /*! size of calibration table */) override = 0;
+-    //! Called by the inference engine builder to write calibration table to
+-    //! file
+-    virtual void writeCalibrationCache(
+-        const void *cache /*! location to which to write calibration table */,
+-        size_t length /*! size of calibration table */) override = 0;
+-    virtual ~int8_calibrator() {}
+-};
++// class int8_calibrator : public nvinfer1::IInt8EntropyCalibrator2
++// {
++//   public:
++//     //! Called by the inference engine builder to get calibration data batch
++//     //! size
++//     virtual int getBatchSize() const override = 0;
++//     //! Called by the inference engine builder to get calibration data
++//     virtual bool getBatch(
++//         void *bindings[] /*! registry of data buffers for inference engine */,
++//         const char *names[] /*! names of bindings */,
++//         int nbBindings /*! number of bindings */) override = 0;
++//     //! Called by the inference engine builder to get calibration table from
++//     //! file
++//     virtual const void *readCalibrationCache(
++//         size_t &length /*! size of calibration table */) override = 0;
++//     //! Called by the inference engine builder to write calibration table to
++//     //! file
++//     virtual void writeCalibrationCache(
++//         const void *cache /*! location to which to write calibration table */,
++//         size_t length /*! size of calibration table */) override = 0;
++//     virtual ~int8_calibrator() {}
++// };
+ 
+ //! Creates an int8_calibrator.
+-int8_calibrator *create_int8_calibrator(
+-    const std::string &calibrationSetPath /*! path to calibration data
+-                                             directory */
+-    ,
+-    const std::string &calibrationTablePath /*! path to calibration
+-                                               table file */
+-    ,
+-    const std::string &inputName /*! name used to register input data
+-                                    in uff parser, must be "image" */
+-    ,
+-    const uint64_t &inputSize /*! maximum number of images that can be
+-                                 processed in one go */
+-    ,
+-    const uint &batchSize /*! maximum size of batch that can be processed
+-                             in one go */
+-    ,
+-    const uint &inputC /*! number of channels of the input image */,
+-    const uint &inputH /*! height of the input image */,
+-    const uint &inputW /*! width of the input image */);
++// int8_calibrator *create_int8_calibrator(
++//     const std::string &calibrationSetPath /*! path to calibration data
++//                                              directory */
++//     ,
++//     const std::string &calibrationTablePath /*! path to calibration
++//                                                table file */
++//     ,
++//     const std::string &inputName /*! name used to register input data
++//                                     in uff parser, must be "image" */
++//     ,
++//     const uint64_t &inputSize /*! maximum number of images that can be
++//                                  processed in one go */
++//     ,
++//     const uint &batchSize /*! maximum size of batch that can be processed
++//                              in one go */
++//     ,
++//     const uint &inputC /*! number of channels of the input image */,
++//     const uint &inputH /*! height of the input image */,
++//     const uint &inputW /*! width of the input image */);
+ 
+ /*! \interface pose_detection_runner
+     A class that runs a the pose detection model, which computes the feature
+    maps from input image.
+ */
+-class pose_detection_runner
+-{
+-  public:
+-    //! Run the pose detection model.
+-    virtual void
+-    operator()(const std::vector<void *>
+-                   &inputs /*! should contain 1 pointer to a float array of
+-                              length max_batch_size * 3 * H * W */
+-               ,
+-               const std::vector<void *>
+-                   &outputs /*! should contain 2 pointers to heatmap and PAF
+-                               map, heatmap :: max_batch_size * 19 * H' * W',
+-                               PAF map :: max_batch_size * (2*19) * H' * W' */
+-               ,
+-               int batchSize = 1 /*! number of batches */) = 0;
++// class pose_detection_runner
++// {
++//   public:
++//     //! Run the pose detection model.
++//     virtual void
++//     operator()(const std::vector<void *>
++//                    &inputs /*! should contain 1 pointer to a float array of
++//                               length max_batch_size * 3 * H * W */
++//                ,
++//                const std::vector<void *>
++//                    &outputs /*! should contain 2 pointers to heatmap and PAF
++//                                map, heatmap :: max_batch_size * 19 * H' * W',
++//                                PAF map :: max_batch_size * (2*19) * H' * W' */
++//                ,
++//                int batchSize = 1 /*! number of batches */) = 0;
+ 
+-    virtual ~pose_detection_runner() {}
+-};
++//     virtual ~pose_detection_runner() {}
++// };
+ 
+ //! Creates a pose_detection_runner.
+ // Currently TensorRT is used as backend.
+ // TODO: support TensorFlow backend
+-pose_detection_runner *create_pose_detection_runner(
+-    const std::string &model_file /*! path to the exported uff model file */,
+-    int input_height /*! height of the input image */,
+-    int input_width /*! width of the input image */,
+-    int max_batch_size /*! max batch size */,
+-    bool use_f16 /*! if use float 16 */,
+-    const std::string &log_file /*! path to log file */,
+-    const std::string &log_level /*! minimum logging level */,
+-    bool data_on_host /*! if data r/w on host */);
++// pose_detection_runner *create_pose_detection_runner(
++//     const std::string &model_file /*! path to the exported uff model file */,
++//     int input_height /*! height of the input image */,
++//     int input_width /*! width of the input image */,
++//     int max_batch_size /*! max batch size */,
++//     bool use_f16 /*! if use float 16 */,
++//     const std::string &log_file /*! path to log file */,
++//     const std::string &log_level /*! minimum logging level */,
++//     bool data_on_host /*! if data r/w on host */);
+ 
+ //! Creates a pose_detection_runner with int 8 precision.
+-pose_detection_runner *create_pose_detection_runner(
+-    const std::string &model_file /*! path to the exported uff model file */,
+-    int input_height /*! height of the input image */,
+-    int input_width /*! width of the input image */,
+-    int max_batch_size /*! max batch size */,
+-    int8_calibrator *calibrator /*! int 8 calibrator */,
+-    const std::string &log_file /*! path to log file */,
+-    const std::string &log_level /*! minimum logging level */,
+-    bool data_on_host /*! if data r/w on host */);
++// pose_detection_runner *create_pose_detection_runner(
++//     const std::string &model_file /*! path to the exported uff model file */,
++//     int input_height /*! height of the input image */,
++//     int input_width /*! width of the input image */,
++//     int max_batch_size /*! max batch size */,
++//     int8_calibrator *calibrator /*! int 8 calibrator */,
++//     const std::string &log_file /*! path to log file */,
++//     const std::string &log_level /*! minimum logging level */,
++//     bool data_on_host /*! if data r/w on host */);
+ 
+ /*! \interface paf_processor
+     A class that process the feature maps of a pose detection model, i.e
+@@ -142,23 +142,23 @@
+     float sigma /*! sigma for smooth */,
+     bool data_on_host /*! if data r/w on host */);
+ 
+-class pre_processor
+-{
+-  public:
+-    //! Resize images to given height and width, and convert GBR to RGB and HWC
+-    //! to CHW.
+-    virtual void operator()(cv::Mat_<cv::Vec3b> ** /*! input image data */,
+-                            float * /*! output image data */,
+-                            const int /* batch_size */) = 0;
+-
+-    virtual ~pre_processor() {}
+-};
+-
+-//! Create a pre_processor.
+-pre_processor *create_pre_processor(
+-    int max_batch_size /*! maximum size of batch that can be processed
+-                          in one go */
+-    ,
+-    int channel /*! must be 3 for now */,
+-    int height /*! height of output images */,
+-    int width /*! width of output images */);
++// class pre_processor
++// {
++//   public:
++//     //! Resize images to given height and width, and convert GBR to RGB and HWC
++//     //! to CHW.
++//     virtual void operator()(cv::Mat_<cv::Vec3b> ** /*! input image data */,
++//                             float * /*! output image data */,
++//                             const int /* batch_size */) = 0;
++
++//     virtual ~pre_processor() {}
++// };
++
++// //! Create a pre_processor.
++// pre_processor *create_pre_processor(
++//     int max_batch_size /*! maximum size of batch that can be processed
++//                           in one go */
++//     ,
++//     int channel /*! must be 3 for now */,
++//     int height /*! height of output images */,
++//     int width /*! width of output images */);
+diff -ru openpose-plus-ext/src/post-process.h openpose-plus-ext_changed/src/post-process.h
+--- openpose-plus-ext/src/post-process.h	2023-06-23 08:51:00.595833974 +0000
++++ openpose-plus-ext_changed/src/post-process.h	2023-06-23 08:58:14.096827828 +0000
+@@ -48,7 +48,7 @@
+         cv::Mat output_image(target_size, cv::DataType<T>::type,
+                              output[k].data());
+         cv::resize(input_image, output_image, output_image.size(), 0, 0,
+-                   CV_INTER_AREA);
++                   cv::INTER_AREA);
+     }
+ }
+ 
+@@ -197,7 +197,7 @@
+           peaks_y(max_batch_size * COCO_N_PARTS * height * width),
+           peak_ids_cpu(max_batch_size * COCO_N_PARTS * height * width),
+           peak_ids(max_batch_size * COCO_N_PARTS * height * width),
+-          resizer(CV_INTER_AREA),
++          resizer(cv::INTER_AREA),
+           smoother(smooth_batch_size, max_batch_size * channel, height, width,
+                    ksize, sigma),
+           pooler(3, 3),
+@@ -334,7 +334,7 @@
+                               (T *)paf_ref[s].data());
+                 cv::Mat resized(target_size, cv::DataType<T>::type,
+                                 (T *)upsample_ptr + s * height * width);
+-                cv::resize(input, resized, target_size, 0, 0, CV_INTER_AREA);
++                cv::resize(input, resized, target_size, 0, 0, cv::INTER_AREA);
+             }
+             int set_id = 0;
+             int k = 0;
+@@ -345,7 +345,7 @@
+                                 resized_cpu[k].data());
+                 cv::Mat smoothed(target_size, cv::DataType<T>::type,
+                                  smoothed_cpu[k].data());
+-                cv::resize(input, resized, target_size, 0, 0, CV_INTER_AREA);
++                cv::resize(input, resized, target_size, 0, 0, cv::INTER_AREA);
+                 cv::GaussianBlur(resized, smoothed, kernel_size, sigma);
+                 same_max_pool_3x3_2d(height, width, smoothed_cpu[k].data(),
+                                      pooled_cpu[k].data());

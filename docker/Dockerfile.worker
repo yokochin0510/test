@@ -1,0 +1,57 @@
+# Dockerfile.worker
+FROM python:3.10.12-slim
+
+RUN apt-get update && apt-get install -y git curl wget libgl1-mesa-glx libglib2.0-0\
+ && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+COPY ./deps/requirements.txt /tmp/requirements.txt
+RUN pip install --timeout=2000 -r /tmp/requirements.txt
+
+RUN pip install "ray[default]==2.51.1" "ray[serve]==2.51.1"
+RUN pip install --no-cache-dir boto3  python-multipart
+RUN pip install fastapi uvicorn pillow opencv-python matplotlib
+RUN pip install -U "click==8.2.1"
+
+RUN mkdir /tmp/build \
+ && cd /tmp/build \
+ && pip install fasteners==0.19 \
+ && pip install torch==2.2.0 torchvision==0.17.0 --index-url https://download.pytorch.org/whl/cu121 \
+ && pip install Flask==2.2.5 mmengine==0.10.3 mmdet==3.3.0
+
+COPY patches/track_3d track_3d/
+RUN git clone https://github.com/open-mmlab/mmdetection3d.git -b v1.4.0 \
+ && cp track_3d/mmdetection3d_patch/mmdet3d/apis/inferencers/* mmdetection3d/mmdet3d/apis/inferencers \
+ && cd mmdetection3d
+RUN pip install --ignore-installed blinker
+RUN cd mmdetection3d && pip install . \
+ && cd /tmp/build \
+ && rm -rf /tmp/build/mmdetection3d \
+ && rm -rf /tmp/build/track_3d
+
+RUN pip install "ray[serve]"==2.51.1
+RUN apt-get update && apt-get install -y libgl1-mesa-glx
+RUN pip install numpy==1.26.4
+RUN pip install -U "click==8.2.1"
+
+RUN pip install --no-cache-dir boto3  python-multipart
+RUN pip install --no-cache-dir grpcio grpcio-tools
+RUN pip install scipy
+
+RUN pip install awscli==1.29.62 botocore==1.31.62
+
+COPY ./deep_sort_3d /opt/tritonserver/track_3d/deep_sort_3d
+
+COPY ./track_3d.py /opt/tritonserver/track_3d.py
+COPY ./track_3d_global.py /opt/tritonserver/track_3d_global.py
+COPY ./utils.py /opt/tritonserver/utils.py
+COPY ./ray_proto/src /opt/tritonserver/src/
+COPY ./app /opt/tritonserver/app/
+COPY ./timekeeper.py /opt/tritonserver/timekeeper.py
+COPY ./replay_remote_launcher.py /opt/tritonserver/replay_remote_launcher.py
+COPY ./replay_s3_to_ingress.py /opt/tritonserver/replay_s3_to_ingress.py
+COPY ./serve_bootstrap_ingress.py /opt/tritonserver/serve_bootstrap_ingress.py
+COPY ./serve_ingress.py /opt/tritonserver/serve_ingress.py
+
+ENV PYTHONPATH=/opt/tritonserver:/opt/tritonserver/track_3d
+
+RUN if [[ "$RUN_TESTS" == "TRUE" ]] ; then pytest /workspace/deps ; fi

@@ -1,0 +1,3 @@
+ray[default,client,serve]==2.51.0
+PyYAML
+matplotlib

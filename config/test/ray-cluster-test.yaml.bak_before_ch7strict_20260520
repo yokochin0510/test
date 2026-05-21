@@ -1,0 +1,221 @@
+apiVersion: ray.io/v1alpha1
+kind: RayCluster
+metadata:
+  name: ray-cluster
+spec:
+  enableInTreeAutoscaling: true
+  rayVersion: "2.51.1"
+  headGroupSpec:
+    serviceType: ClusterIP
+    rayStartParams:
+      dashboard-host: "0.0.0.0"
+      num-cpus: "1"
+      resources: '"{\"ray-head\": 1}"'
+    template:
+      spec:
+        serviceAccountName: ray-worker-sa
+        nodeSelector:
+          eks.amazonaws.com/nodegroup: cpu-group-cloud
+        containers:
+        - name: ray-head
+          image: 854143912713.dkr.ecr.ap-northeast-1.amazonaws.com/ray_experiments:proto-demo-v0.0.4-head-yokota-cosim-ch6-20260515
+          imagePullPolicy: Always
+          env:
+          - name: RAY_SERVE_ENABLE_TASK_EVENTS
+            value: "1"
+          resources:
+            limits:
+              cpu: 5
+              memory: 16Gi
+            requests:
+              cpu: 5
+              memory: 16Gi
+          ports:
+          - containerPort: 6379
+            name: gcs
+          - containerPort: 8265
+            name: dashboard
+          - containerPort: 10001
+            name: client
+          - containerPort: 8000
+            name: serve
+  workerGroupSpecs:
+  - groupName: n1-mec
+    replicas: 1
+    minReplicas: 1
+    maxReplicas: 1
+    rayStartParams:
+      dashboard-host: "0.0.0.0"
+      resources: '"{\"n1-mec\": 2}"'    
+    template:
+      spec:
+        serviceAccountName: ray-worker-sa
+        nodeSelector:
+          eks.amazonaws.com/nodegroup: cpu-group-mec
+        containers:
+        - name: nodes1
+          image: 854143912713.dkr.ecr.ap-northeast-1.amazonaws.com/ray_experiments:proto-demo-v0.0.4-worker-yokota-cosim-ch6-20260515
+          imagePullPolicy: Always
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                - /bin/bash
+                - -lc
+                - |
+                  nohup python3 -u /opt/tritonserver/serve_bootstrap.py --ray-address auto --namespace proto-demo >>/tmp/serve_bootstrap.log 2>&1 &
+                  nohup python3 -u /opt/tritonserver/serve_bootstrap_ingress.py --ray-address auto --namespace proto-demo --app-name ingress --route-prefix /ingest >>/tmp/serve_bootstrap_ingress.log 2>&1 &
+          resources:
+            limits:
+              cpu: 4
+              memory: 32Gi
+            requests:
+              cpu: 4
+              memory: 32Gi
+          env:
+          - name: PYTHONPATH
+            value: "/opt/tritonserver"
+  - groupName: n2-cloud
+    replicas: 1
+    minReplicas: 1
+    maxReplicas: 1
+    rayStartParams:
+      dashboard-host: "0.0.0.0"
+      resources: '"{\"n2-cloud\": 1}"'    
+    template:
+      spec:
+        serviceAccountName: ray-worker-sa
+        nodeSelector:
+          eks.amazonaws.com/nodegroup: cpu-group-cloud
+        containers:
+        - name: nodes2
+          image: 854143912713.dkr.ecr.ap-northeast-1.amazonaws.com/ray_experiments:proto-demo-v0.0.4-worker-yokota-cosim-ch6-20260515
+          imagePullPolicy: Always
+          resources:
+            limits:
+              cpu: 4
+              memory: 32Gi
+            requests:
+              cpu: 4
+              memory: 32Gi
+          env:
+          - name: PYTHONPATH
+            value: "/opt/tritonserver"
+  - groupName: gpu-group-cloud
+    replicas: 1
+    minReplicas: 1
+    maxReplicas: 2
+    rayStartParams:
+      dashboard-host: "0.0.0.0"
+      resources: '"{\"gpu-group-cloud\": 1}"'    
+    template:
+      spec:
+        serviceAccountName: ray-worker-sa
+        nodeSelector:
+          eks.amazonaws.com/nodegroup: gpu-group-cloud
+        containers:
+        - name: ray-worker
+          image: 854143912713.dkr.ecr.ap-northeast-1.amazonaws.com/ray_experiments:proto-demo-v0.0.4-serve
+          imagePullPolicy: Always
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                - /bin/bash
+                - -lc
+                - nohup python3 -u /opt/tritonserver/serve_bootstrap.py --ray-address auto --namespace proto-demo >>/tmp/serve_bootstrap.log 2>&1 &
+          env:
+          - name: PYTHONPATH
+            value: "/opt/tritonserver"
+          - name: FCOS3D_MODEL_NAME
+            value: "fcos3d_mmdetection3d_trt"
+          - name: RAY_SERVE_APP_NAME
+            value: "fcos3d-cloud"
+          - name: RAY_SERVE_ROUTE_PREFIX
+            value: "/cloud"
+          - name: TRITON_RAY_ACTOR_NUM_GPUS
+            value: "1"
+          - name: TRITON_RAY_ACTOR_RESOURCE_NAME
+            value: "gpu-group-cloud"
+          - name: TRITON_RAY_ACTOR_RESOURCE_AMOUNT
+            value: "1"
+          - name: TRITON_AUTOSCALE_MIN_REPLICAS
+            value: "1"
+          - name: TRITON_AUTOSCALE_MAX_REPLICAS
+            value: "2"
+          - name: TRITON_AUTOSCALE_TARGET_ONGOING_REQUESTS
+            value: "1"
+          - name: TRITON_AUTOSCALE_UPSCALE_DELAY_S
+            value: "5"
+          - name: TRITON_AUTOSCALE_DOWNSCALE_DELAY_S
+            value: "60"
+          - name: TRITON_MAX_ONGOING_REQUESTS
+            value: "2"
+          resources:
+            limits:
+              cpu: 1
+              nvidia.com/gpu: 1
+              memory: 8Gi
+            requests:
+              cpu: 1
+              nvidia.com/gpu: 1
+              memory: 8Gi
+  - groupName: gpu-group-mec
+    replicas: 1
+    minReplicas: 1
+    maxReplicas: 2
+    rayStartParams:
+      dashboard-host: "0.0.0.0"
+      resources: '"{\"gpu-group-mec\": 1}"' 
+    template:
+      spec:
+        serviceAccountName: ray-worker-sa
+        nodeSelector:
+          eks.amazonaws.com/nodegroup: gpu-group-mec
+        containers:
+        - name: ray-worker
+          image: 854143912713.dkr.ecr.ap-northeast-1.amazonaws.com/ray_experiments:proto-demo-v0.0.4-serve
+          imagePullPolicy: Always
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                - /bin/bash
+                - -lc
+                - nohup python3 -u /opt/tritonserver/serve_bootstrap.py --ray-address auto --namespace proto-demo >>/tmp/serve_bootstrap.log 2>&1 &
+          env:
+          - name: PYTHONPATH
+            value: "/opt/tritonserver"
+          - name: FCOS3D_MODEL_NAME
+            value: "fcos3d_mmdetection3d_trt"
+          - name: RAY_SERVE_APP_NAME
+            value: "fcos3d-mec"
+          - name: RAY_SERVE_ROUTE_PREFIX
+            value: "/mec"
+          - name: TRITON_RAY_ACTOR_NUM_GPUS
+            value: "1"
+          - name: TRITON_RAY_ACTOR_RESOURCE_NAME
+            value: "gpu-group-mec"
+          - name: TRITON_RAY_ACTOR_RESOURCE_AMOUNT
+            value: "1"
+          - name: TRITON_AUTOSCALE_MIN_REPLICAS
+            value: "1"
+          - name: TRITON_AUTOSCALE_MAX_REPLICAS
+            value: "2"
+          - name: TRITON_AUTOSCALE_TARGET_ONGOING_REQUESTS
+            value: "1"
+          - name: TRITON_AUTOSCALE_UPSCALE_DELAY_S
+            value: "5"
+          - name: TRITON_AUTOSCALE_DOWNSCALE_DELAY_S
+            value: "60"
+          - name: TRITON_MAX_ONGOING_REQUESTS
+            value: "2"
+          resources:
+            limits:
+              cpu: 2
+              nvidia.com/gpu: 1
+              memory: 8Gi
+            requests:
+              cpu: 2
+              nvidia.com/gpu: 1
+              memory: 8Gi

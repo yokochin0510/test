@@ -1,0 +1,28 @@
+# Dockerfile.head
+FROM python:3.10.12-slim
+
+RUN apt-get update && apt-get install -y git curl wget libgl1-mesa-glx libglib2.0-0\
+ && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+RUN pip install "ray[default]==2.51.1" "ray[serve]==2.51.1"
+RUN pip install --no-cache-dir boto3  python-multipart
+RUN pip install fastapi uvicorn pillow opencv-python matplotlib
+RUN pip install -U "click==8.2.1"
+
+COPY patches/track_3d track_3d/
+COPY ./deep_sort_3d /opt/tritonserver/track_3d/deep_sort_3d
+
+COPY ./track_3d.py /opt/tritonserver/track_3d.py
+COPY ./track_3d_global.py /opt/tritonserver/track_3d_global.py
+COPY ./utils.py /opt/tritonserver/utils.py
+COPY ./ray_proto/src /opt/tritonserver/src/
+COPY ./app /opt/tritonserver/app/
+COPY ./timekeeper.py /opt/tritonserver/timekeeper.py
+COPY ./replay_remote_launcher.py /opt/tritonserver/replay_remote_launcher.py
+COPY ./replay_s3_to_ingress.py /opt/tritonserver/replay_s3_to_ingress.py
+COPY ./serve_bootstrap_ingress.py /opt/tritonserver/serve_bootstrap_ingress.py
+COPY ./serve_ingress.py /opt/tritonserver/serve_ingress.py
+
+ENV PYTHONPATH=/opt/tritonserver:/opt/tritonserver/track_3d
+
+CMD ["ray", "start", "--head", "--port=6379", "--dashboard-host=0.0.0.0"]

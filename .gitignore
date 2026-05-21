@@ -1,0 +1,7 @@
+models/
+__pycache__/
+venv/
+demo/
+ray_proto/
+deep_sort_3d/
+kill.sh

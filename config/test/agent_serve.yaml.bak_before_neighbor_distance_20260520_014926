@@ -1,0 +1,39 @@
+nodes:
+  n1-mec:
+    capacity: 50
+    modules:
+      Track3D: track_3d
+      Track3DGlobal: track_3d_global
+      TimeKeeper: timekeeper
+
+  n2-cloud:
+    capacity: 50
+    modules:
+      Track3D: track_3d
+      Track3DGlobal: track_3d_global
+      TimeKeeper: timekeeper
+
+links:
+  - [n1-mec, n2-cloud, 1.0]
+
+scheduler:
+  tick_sec: 100000
+  policy:
+    - name: priority_binpack
+      kwargs:
+        overload_threshold: 1.0
+        underload_threshold: 0.75
+        migration_buffer: 0.125
+        cooldown_sec: 1000000
+        locations:
+          MEC:
+            - n1-mec
+          CLOUD:
+            - n2-cloud
+        default_priority: 50
+        min_priority: 0
+        max_priority: 100
+
+discovery:
+  strategy: euclidean_distance
+  neighbor_distance: 100.0
